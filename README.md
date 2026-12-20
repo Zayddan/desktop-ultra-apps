@@ -16,7 +16,9 @@ https://raw.githubusercontent.com/Zayddan/desktop-ultra-apps/main/index.json
 
 ## Apps
 
-Browse [index.json](index.json), or open the Apps app on your server (Discover).
+Each app has its own file in [apps/](apps), or open the Apps app on your
+server (Discover). `index.json`, which servers read, is built from that folder
+and from [revoked.json](revoked.json) after every change: don't edit it.
 
 ## Publish yours
 
@@ -38,5 +40,5 @@ then turn them off where they are installed.
 
 ## License
 
-The catalog (`index.json`, scripts and documentation) is under the
+The catalog (its entries, scripts and documentation) is under the
 [MIT License](LICENSE). Each app keeps its own license, shown in its entry.
