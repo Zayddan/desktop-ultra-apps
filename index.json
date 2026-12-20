@@ -1,4 +1,23 @@
 {
-  "apps": [],
+  "apps": [
+    {
+        "id": "io.github.zayddan.markdown",
+        "name": "Markdown",
+        "version": "1.0.0",
+        "description": "Write Markdown with a live preview.",
+        "author": "Zayddan",
+        "homepage": "https://github.com/Zayddan/desktop-ultra-examples",
+        "license": "MIT",
+        "permissions": ["dialog"],
+        "source": {
+          "repo": "https://github.com/Zayddan/desktop-ultra-examples",
+          "tag": "v1.0.0",
+          "path": "apps/markdown"
+        },
+        "maintainers": ["Zayddan"],
+        "download": "https://github.com/Zayddan/desktop-ultra-examples/releases/download/v1.0.0/io.github.zayddan.markdown-1.0.0.tar.gz",
+        "sha256": "452b37b57925d70747ca40bb7cbfd791a9fa9ba10c9a995681d3a307b18e9f85"
+    }
+],
   "revoked": []
 }
