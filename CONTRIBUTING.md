@@ -26,7 +26,7 @@
   "id": "io.github.yourname.notes",
   "name": "Notes",
   "version": "1.0.0",
-  "requires": "0.2.0",
+  "requires": "0.3.0",
   "description": "Quick notes, saved in your home folder.",
   "author": "Your Name",
   "homepage": "https://github.com/yourname/notes",
