@@ -8,6 +8,7 @@
   "author": "Zayddan",
   "homepage": "https://github.com/Zayddan/desktop-ultra-examples",
   "license": "MIT",
+  "icon": "https://raw.githubusercontent.com/Zayddan/desktop-ultra-examples/markdown-v1.0.0/apps/markdown/icon.svg",
   "permissions": [
     "dialog"
   ],
