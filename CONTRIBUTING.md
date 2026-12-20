@@ -2,18 +2,22 @@
 
 1. **Write the app.** Start with `desktop-ultra app new <id>` on a server
    running Desktop Ultra. The [app guide](https://github.com/Zayddan/desktop-ultra/blob/main/docs/apps.md)
-   covers the manifest, permissions and the JavaScript API.
+   covers the manifest, permissions and the JavaScript API, and the
+   [example apps](https://github.com/Zayddan/desktop-ultra-examples) show
+   complete ones.
 2. **Publish its source** in a public repository, with a README and an
    open-source license.
 3. **Tag the release** (e.g. `v1.0.0`), then **pack it** from that exact
    code: `desktop-ultra app pack <folder>`. It prints the archive's SHA-256
    and a ready-made catalog entry (set `homepage` in the manifest to your
-   GitHub repository to have `source`, `maintainers` and `download`
-   filled in).
+   GitHub repository to have `source`, `icon`, `maintainers` and `download`
+   filled in). The entry assumes the tag is `v<version>`: if your repository
+   holds several apps and you tag them `notes-v1.0.0`, change the tag in
+   `source.tag`, `download` and `icon`.
 4. **Create a release** in your repository and attach the `.tar.gz` to it.
 5. **Open a pull request** here that adds the printed entry to `index.json`.
-   Check `download`, `source` and `maintainers`, and keep the list sorted
-   by `id`. Only change `index.json`.
+   Check `download`, `source`, `icon` and `maintainers`, and keep the list
+   sorted by `id`. Only change `index.json`.
 
 ```json
 {
@@ -24,6 +28,7 @@
   "author": "Your Name",
   "homepage": "https://github.com/yourname/notes",
   "license": "MIT",
+  "icon": "https://raw.githubusercontent.com/yourname/notes/v1.0.0/icon.svg",
   "permissions": ["fs.read", "fs.write"],
   "source": { "repo": "https://github.com/yourname/notes", "tag": "v1.0.0" },
   "maintainers": ["yourname"],
@@ -48,17 +53,19 @@ The CI downloads your archive and checks that:
 
 Run the same checks locally with `python3 scripts/validate.py --download --only <id>`.
 
-### Source and maintainers
+### Source, icon and maintainers
 
 - `source.repo` is a public GitHub repository, `source.tag` the tag of the
   release. Don't move or delete a tag once its entry is merged.
+- `icon` (optional) is shown in Discover: the address of your icon in the
+  repository at the release tag, a PNG or SVG of at most 256 KB.
 - `maintainers` lists 1 to 10 GitHub accounts allowed to update the entry. To
   hand an app over, a current maintainer adds the new one in a pull request.
 
 ## Updates
 
-Publish a new release, then update `version`, `download` and `sha256` in your
-entry. Never change the files of a published release.
+Publish a new release, then update `version`, `source.tag`, `download`,
+`icon` and `sha256` in your entry. Never change the files of a published release.
 
 ## Rules
 
