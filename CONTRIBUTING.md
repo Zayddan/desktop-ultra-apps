@@ -26,6 +26,7 @@
   "id": "io.github.yourname.notes",
   "name": "Notes",
   "version": "1.0.0",
+  "requires": "0.2.0",
   "description": "Quick notes, saved in your home folder.",
   "author": "Your Name",
   "homepage": "https://github.com/yourname/notes",
@@ -43,8 +44,8 @@ The CI downloads your archive and checks that:
 
 - its SHA-256 matches the entry;
 - it is a plain `.tar.gz`, with no links and no paths leaving its folder;
-- its `manifest.json` has the same `id`, `name`, `version` and permissions as
-  the entry;
+- its `manifest.json` has the same `id`, `name`, `version`, `requires` and
+  permissions as the entry;
 - its files are exactly those of `source.repo` at `source.tag` (in
   `source.path` if the app is in a subfolder), leaving out what `app pack`
   leaves out: names starting with a dot, `node_modules`, `__pycache__` and

@@ -35,7 +35,7 @@ LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 PERMISSIONS = {"fs.read", "fs.write", "open", "notify", "dialog", "clipboard", "network", "backend"}
-FIELDS = {"id", "name", "version", "description", "author", "homepage", "license", "icon",
+FIELDS = {"id", "name", "version", "requires", "description", "author", "homepage", "license", "icon",
           "permissions", "source", "maintainers", "download", "sha256"}
 REQUIRED = {"id", "name", "version", "source", "maintainers", "download", "sha256"}
 MAX_SIZE = 200 << 20
@@ -73,6 +73,8 @@ def check_entry(p):
         errs.append("name: 1 to 60 characters")
     if not VERSION_RE.match(str(p.get("version", ""))):
         errs.append("version: semantic versioning, like 1.0.0")
+    if "requires" in p and not VERSION_RE.match(str(p["requires"])):
+        errs.append("requires: the oldest Desktop Ultra version the app runs on, like 0.2.0")
     if len(p.get("description", "")) > 300:
         errs.append("description: at most 300 characters")
     for k in ("homepage", "icon"):
@@ -213,7 +215,7 @@ def check_archive(p):
         man = json.loads(files["manifest.json"])
     except ValueError:
         return ["manifest.json is not valid JSON"]
-    for k in ("id", "version", "name"):
+    for k in ("id", "version", "name", "requires"):
         if man.get(k) != p.get(k):
             errs.append(f"{k}: the catalog says {p.get(k)!r}, the app's manifest says {man.get(k)!r}")
     declared = set(man.get("permissions", [])) | ({"backend"} if man.get("backend") else set())
