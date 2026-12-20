@@ -15,9 +15,11 @@
    holds several apps and you tag them `notes-v1.0.0`, change the tag in
    `source.tag`, `download` and `icon`.
 4. **Create a release** in your repository and attach the `.tar.gz` to it.
-5. **Open a pull request** here that adds the printed entry to `index.json`.
-   Check `download`, `source`, `icon` and `maintainers`, and keep the list
-   sorted by `id`. Only change `index.json`.
+5. **Open a pull request** here that adds the printed entry as a new file,
+   `apps/<id>.json` (e.g. `apps/io.github.yourname.notes.json`), named after
+   the app's `id`. Check `download`, `source`, `icon` and `maintainers`.
+   Only add that file: `index.json` is made from the `apps/` folder once your
+   pull request is merged.
 
 ```json
 {
@@ -52,6 +54,7 @@ The CI downloads your archive and checks that:
   `io.github.<account>.*` id must list that account.
 
 Run the same checks locally with `python3 scripts/validate.py --download --only <id>`.
+A pull request may only add, change or remove one file, `apps/<id>.json`.
 
 ### Source, icon and maintainers
 
@@ -65,7 +68,7 @@ Run the same checks locally with `python3 scripts/validate.py --download --only 
 ## Updates
 
 Publish a new release, then update `version`, `source.tag`, `download`,
-`icon` and `sha256` in your entry. Never change the files of a published release.
+`icon` and `sha256` in your app's file, `apps/<id>.json`. Never change the files of a published release.
 
 ## Rules
 
@@ -83,6 +86,6 @@ Publish a new release, then update `version`, `source.tag`, `download`,
 ## Withdrawn apps
 
 When an app turns out to be malicious or dangerous, the catalog's maintainers
-add it to `revoked` in `index.json`, for all its versions or only some, with
-the reason. Servers turn it off where it is already installed and refuse to
+add it to `revoked.json`, for all its versions or only some, with the
+reason. Servers turn it off where it is already installed and refuse to
 install it again. To report an app, open an issue.

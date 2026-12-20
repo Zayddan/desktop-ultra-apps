@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Validate the app catalog (index.json).
+"""Validate the app catalog, and build index.json from it.
+
+The catalog is one file per app, apps/<id>.json, and the withdrawn apps in
+revoked.json. index.json, which Desktop Ultra reads, is made from them.
 
     python3 scripts/validate.py                  # format only
     python3 scripts/validate.py --download       # also check every archive
     python3 scripts/validate.py --download --only ID ...
+    python3 scripts/validate.py --build          # check the format, write index.json
 
     # a pull request: format, who may change what, and the archives of the
-    # entries it adds or changes
-    python3 scripts/validate.py --index pr.json --base main.json --author LOGIN [--trusted]
+    # entries it adds or changes (both folders hold apps/ and revoked.json)
+    python3 scripts/validate.py --root pr/ --base main/ --author LOGIN [--trusted]
 
 Checking an archive means: it matches its sha256, it is a safe .tar.gz, its
 manifest agrees with the entry, and its files are exactly those of the source
@@ -18,6 +22,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import tarfile
@@ -227,8 +232,7 @@ def check_pr(base, head, author, trusted):
         return []
     errs = []
     me = author.lower()
-    before = {p.get("id"): p for p in base.get("apps", [])}
-    after = {p.get("id"): p for p in head.get("apps", [])}
+    before, after = base["apps"], head["apps"]
     for i in sorted(set(before) | set(after), key=str):
         old, new = before.get(i), after.get(i)
         if old == new:
@@ -238,73 +242,95 @@ def check_pr(base, head, author, trusted):
                 errs.append(f"{i}: add your GitHub account ({author}) to its maintainers")
         elif me not in lower(old.get("maintainers") or []):
             errs.append(f"{i}: only its maintainers ({', '.join(old.get('maintainers') or [])}) may change or remove it")
-    if base.get("revoked", []) != head.get("revoked", []):
+    if base["revoked"] != head["revoked"]:
         errs.append("revoked: only the catalog's maintainers change this list; open an issue to report an app")
     return errs
 
 
-def load(path):
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+def load_catalog(root):
+    """{"apps": {id: entry}, "revoked": [...]} and the errors found reading it."""
+    errs, apps = [], {}
+    folder = os.path.join(root, "apps")
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    for name in names:
+        path = os.path.join(folder, name)
+        where = f"apps/{name}"
+        if not name.endswith(".json") or os.path.islink(path) or not os.path.isfile(path):
+            errs.append(f"{where}: apps/ only holds <id>.json files")
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                entry = json.load(f)
+        except ValueError as e:
+            errs.append(f"{where}: invalid JSON: {e}")
+            continue
+        if not isinstance(entry, dict):
+            errs.append(f"{where}: one app entry, a JSON object")
+            continue
+        if entry.get("id") != name[: -len(".json")]:
+            errs.append(f"{where}: the file is named after the app's id: apps/{entry.get('id')}.json")
+            continue
+        apps[entry["id"]] = entry
+    revoked = []
+    path = os.path.join(root, "revoked.json")
+    if os.path.isfile(path) and not os.path.islink(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                revoked = json.load(f)
+        except ValueError as e:
+            errs.append(f"revoked.json: invalid JSON: {e}")
+    return {"apps": apps, "revoked": revoked}, errs
+
+
+def write_index(cat, path):
+    index = {"apps": [cat["apps"][i] for i in sorted(cat["apps"])], "revoked": cat["revoked"]}
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(index, f, indent=2, ensure_ascii=False)
+        f.write("\n")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--index", default="index.json")
+    ap.add_argument("--root", default=".", help="folder holding apps/ and revoked.json")
     ap.add_argument("--download", action="store_true", help="check archives (all, or those given with --only)")
     ap.add_argument("--only", nargs="*", default=None, help="ids whose archives to check")
-    ap.add_argument("--base", help="index.json before the pull request: check what it adds or changes")
+    ap.add_argument("--build", action="store_true", help="write index.json in --root")
+    ap.add_argument("--base", help="the catalog before the pull request: check what it adds or changes")
     ap.add_argument("--author", default="", help="GitHub account that opened the pull request")
     ap.add_argument("--trusted", action="store_true", help="the author maintains the catalog")
     a = ap.parse_args()
 
-    try:
-        idx = load(a.index)
-    except ValueError as e:
-        print(f"index.json: invalid JSON: {e}")
-        return 1
-    apps = idx.get("apps") if isinstance(idx, dict) else None
-    if not isinstance(apps, list) or set(idx) - {"apps", "revoked"}:
-        print('index.json: expected {"apps": [...], "revoked": [...]}')
-        return 1
-
-    failed = False
-    for e in check_revoked(idx.get("revoked", [])):
+    cat, errs = load_catalog(a.root)
+    failed = bool(errs)
+    for e in errs + check_revoked(cat["revoked"]):
         print(f"FAIL {e}")
         failed = True
 
     only = a.only
     if a.base:
-        try:
-            base = load(a.base)
-        except (OSError, ValueError):
-            base = {"apps": []}
-        for e in check_pr(base, idx, a.author, a.trusted):
+        base, _ = load_catalog(a.base)
+        for e in check_pr(base, cat, a.author, a.trusted):
             print(f"FAIL {e}")
             failed = True
-        before = {p.get("id"): p for p in base.get("apps", [])}
-        only = [p.get("id") for p in apps if before.get(p.get("id")) != p]
+        only = [i for i, p in cat["apps"].items() if base["apps"].get(i) != p]
         a.download = True
 
-    ids = [p.get("id") for p in apps]
-    if ids != sorted(ids, key=str):
-        print("index.json: keep entries sorted by id")
-        failed = True
-    for p in apps:
+    for i in sorted(cat["apps"]):
+        p = cat["apps"][i]
         errs = check_entry(p)
-        if ids.count(p.get("id")) > 1:
-            errs.append("duplicate id")
-        if not errs and a.download and (only is None or p["id"] in only):
+        if not errs and a.download and (only is None or i in only):
             try:
                 errs += check_archive(p)
             except Exception as e:  # network errors, broken archives
                 errs.append(f"check failed: {e}")
         status = "FAIL" if errs else "ok"
-        print(f"{status:4} {p.get('id')} {p.get('version')}")
+        print(f"{status:4} {i} {p.get('version')}")
         for e in errs:
             print(f"     - {e}")
         failed |= bool(errs)
-    print(f"{len(apps)} app(s), {len(idx.get('revoked', []))} revoked")
+    print(f"{len(cat['apps'])} app(s), {len(cat['revoked']) if isinstance(cat['revoked'], list) else 0} revoked")
+    if a.build and not failed:
+        write_index(cat, os.path.join(a.root, "index.json"))
     return 1 if failed else 0
 
 
