@@ -1,7 +1,7 @@
 name: Validate catalog
 
 # pull_request_target runs this file and scripts/ as they are on main, so a
-# pull request can't change the checks applied to it. Its index.json is only
+# pull request can't change the checks applied to it. Its files are only
 # read as data: nothing from the pull request is executed.
 on:
   pull_request_target:
@@ -9,6 +9,7 @@ on:
     branches: [main]
   schedule:
     - cron: "0 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,23 +36,47 @@ jobs:
           git fetch -q origin "pull/$PR/head:pr"
           trusted=""
           case "$ASSOCIATION" in OWNER|MEMBER|COLLABORATOR) trusted="--trusted" ;; esac
-          other=$(git diff --name-only "$BASE"...pr | grep -vx index.json || true)
-          if [ -n "$other" ] && [ -z "$trusted" ]; then
-            echo "A pull request from a contributor may only change index.json, not:"
-            echo "$other"
-            exit 1
+          changed=$(git diff --name-only "$BASE"...pr)
+          if [ -z "$trusted" ]; then
+            other=$(printf '%s\n' "$changed" | grep -Ev '^apps/[^/]+\.json$' || true)
+            if [ -n "$other" ]; then
+              echo "A pull request from a contributor only adds, changes or removes its app's file, apps/<id>.json, not:"
+              echo "$other"
+              exit 1
+            fi
+            if [ "$(printf '%s\n' "$changed" | grep -c .)" -gt 1 ]; then
+              echo "One app per pull request. This one changes:"
+              echo "$changed"
+              exit 1
+            fi
           fi
-          git show "$BASE:index.json" > "$RUNNER_TEMP/base.json"
-          git show pr:index.json > "$RUNNER_TEMP/pr.json"
-          python3 scripts/validate.py --index "$RUNNER_TEMP/pr.json" --base "$RUNNER_TEMP/base.json" --author "$AUTHOR" $trusted
+          mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/pr"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+          git archive pr | tar -x -C "$RUNNER_TEMP/pr"
+          python3 scripts/validate.py --root "$RUNNER_TEMP/pr" --base "$RUNNER_TEMP/base" --author "$AUTHOR" $trusted
 
+  # index.json, which servers read, is made from apps/ and revoked.json after
+  # every merge; then every archive is checked again against its source.
   catalog:
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: catalog
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Build index.json
+        run: |
+          python3 scripts/validate.py --build
+          if ! git diff --quiet -- index.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -q -m "chore: rebuild index.json" -- index.json
+            git pull -q --rebase
+            git push
+          fi
       - name: Every entry, archive and source
         run: python3 scripts/validate.py --download
