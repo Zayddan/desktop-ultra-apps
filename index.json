@@ -1,4 +1,6 @@
 {
-  "apps": [],
+  "apps": [{"source": { "repo": "https://github.com/Zayddan/desktop-ultra-examples", "tag": "markdown-v1.0.0", "path": "apps/markdown" },
+            "download": "https://github.com/Zayddan/desktop-ultra-examples/releases/download/markdown-v1.0.0/io.github.zayddan.markdown-1.0.0.tar.gz"
+          }],
   "revoked": []
 }
