@@ -44,8 +44,8 @@ The CI downloads your archive and checks that:
 
 - its SHA-256 matches the entry;
 - it is a plain `.tar.gz`, with no links and no paths leaving its folder;
-- its `manifest.json` has the same `id`, `name`, `version`, `requires` and
-  permissions as the entry;
+- its `manifest.json` has the same `id`, `name`, `version`, `requires`,
+  permissions and translated names and descriptions as the entry;
 - its files are exactly those of `source.repo` at `source.tag` (in
   `source.path` if the app is in a subfolder), leaving out what `app pack`
   leaves out: names starting with a dot, `node_modules`, `__pycache__` and
@@ -65,6 +65,18 @@ A pull request may only add, change or remove one file, `apps/<id>.json`.
   repository at the release tag, a PNG or SVG of at most 256 KB.
 - `maintainers` lists 1 to 10 GitHub accounts allowed to update the entry. To
   hand an app over, a current maintainer adds the new one in a pull request.
+
+### Translations
+
+If the manifest has `translations`, `app pack` copies each language's name
+and description into the entry, and Discover shows them in that language:
+
+```json
+"translations": { "fr": { "name": "Notes", "description": "Des notes rapides, dans votre dossier personnel." } }
+```
+
+Desktop Ultra reads them from 0.5.0, so the entry needs `"requires": "0.5.0"`
+or later.
 
 ## Updates
 
