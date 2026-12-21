@@ -34,12 +34,14 @@ SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
+LANG_RE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
 PERMISSIONS = {"fs.read", "fs.write", "open", "notify", "dialog", "clipboard", "network", "backend"}
 FIELDS = {"id", "name", "version", "requires", "description", "author", "homepage", "license", "icon",
-          "permissions", "source", "maintainers", "download", "sha256"}
+          "permissions", "source", "maintainers", "download", "sha256", "translations"}
 REQUIRED = {"id", "name", "version", "source", "maintainers", "download", "sha256"}
 MAX_SIZE = 200 << 20
 UA = {"User-Agent": "desktop-ultra-catalog-ci"}
+TRANSLATIONS_SINCE = (0, 5, 0)
 
 
 def fetch(url, limit=MAX_SIZE):
@@ -57,6 +59,36 @@ def lower(xs):
 def github_owner(app_id):
     parts = app_id.split(".")
     return parts[2] if len(parts) >= 4 and parts[:2] == ["io", "github"] else ""
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.match(r"^(\d+)\.(\d+)\.(\d+)", v).groups())
+
+
+def check_translations(tr, requires):
+    if not isinstance(tr, dict) or len(tr) > 50:
+        return ['translations: {"fr": {"name": "…", "description": "…"}}, at most 50 languages']
+    errs = []
+    for lang, t in tr.items():
+        if not LANG_RE.match(str(lang)):
+            errs.append(f"translations: {lang!r} is not a language code (like fr or pt-BR)")
+        elif not isinstance(t, dict) or set(t) - {"name", "description"}:
+            errs.append(f"translations.{lang}: only name and description")
+        elif len(str(t.get("name", "")).strip()) > 60 or len(str(t.get("description", ""))) > 300:
+            errs.append(f"translations.{lang}: name up to 60 characters, description up to 300")
+    if not requires or not VERSION_RE.match(str(requires)) or version_tuple(requires) < TRANSLATIONS_SINCE:
+        errs.append("translations: Desktop Ultra reads them from 0.5.0: set requires to 0.5.0 or later")
+    return errs
+
+
+def catalog_text(man):
+    """The manifest's translations as the catalog lists them: name and description only."""
+    out = {}
+    for lang, t in (man.get("translations") or {}).items():
+        t = {k: t[k] for k in ("name", "description") if isinstance(t, dict) and t.get(k)}
+        if t:
+            out[lang] = t
+    return out
 
 
 def check_entry(p):
@@ -84,6 +116,8 @@ def check_entry(p):
         errs.append("download: an https:// address to a .tar.gz")
     if not SHA_RE.match(str(p.get("sha256", ""))):
         errs.append("sha256: 64 lowercase hex characters")
+    if "translations" in p:
+        errs += check_translations(p["translations"], p.get("requires"))
     perms = p.get("permissions", [])
     if not isinstance(perms, list) or set(perms) - PERMISSIONS:
         errs.append(f"permissions: known values are {sorted(PERMISSIONS)}")
@@ -218,6 +252,8 @@ def check_archive(p):
     for k in ("id", "version", "name", "requires"):
         if man.get(k) != p.get(k):
             errs.append(f"{k}: the catalog says {p.get(k)!r}, the app's manifest says {man.get(k)!r}")
+    if catalog_text(man) != (p.get("translations") or {}):
+        errs.append("translations: list the manifest's names and descriptions as they are (app pack prints them)")
     declared = set(man.get("permissions", [])) | ({"backend"} if man.get("backend") else set())
     if declared != set(p.get("permissions", [])):
         errs.append(f"permissions: the manifest asks for {sorted(declared)}; list exactly those in the catalog")
