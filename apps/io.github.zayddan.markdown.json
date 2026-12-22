@@ -1,24 +1,29 @@
 {
   "id": "io.github.zayddan.markdown",
   "name": "Markdown",
-  "version": "1.1.0",
-  "requires": "0.3.0",
+  "version": "1.2.0",
+  "requires": "0.5.0",
   "description": "Write Markdown with a live preview. It only reads and saves the files you choose.",
   "author": "Zayddan",
   "homepage": "https://github.com/Zayddan/desktop-ultra-examples",
   "license": "MIT",
-  "icon": "https://raw.githubusercontent.com/Zayddan/desktop-ultra-examples/markdown-v1.1.0/apps/markdown/icon.svg",
+  "icon": "https://raw.githubusercontent.com/Zayddan/desktop-ultra-examples/markdown-v1.2.0/apps/markdown/icon.svg",
   "permissions": [
     "dialog"
   ],
   "source": {
     "repo": "https://github.com/Zayddan/desktop-ultra-examples",
-    "tag": "markdown-v1.1.0",
+    "tag": "markdown-v1.2.0",
     "path": "apps/markdown"
   },
   "maintainers": [
     "Zayddan"
   ],
-  "download": "https://github.com/Zayddan/desktop-ultra-examples/releases/download/markdown-v1.1.0/io.github.zayddan.markdown-1.1.0.tar.gz",
-  "sha256": "2798cdfd9899c314213971d6398fef0d7e9e77de357ac171e8bec904782b3d4d"
+  "download": "https://github.com/Zayddan/desktop-ultra-examples/releases/download/markdown-v1.2.0/io.github.zayddan.markdown-1.2.0.tar.gz",
+  "sha256": "78403e15eee7c2538fcda9397a6cd22e6c55998bd81b26244937c4f56b63dbda",
+  "translations": {
+    "fr": {
+      "description": "Écrivez du Markdown avec un aperçu en direct. Elle ne lit et n'enregistre que les fichiers que vous choisissez."
+    }
+  }
 }
