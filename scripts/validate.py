@@ -42,13 +42,14 @@ LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 LANG_RE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
-PERMISSIONS = {"fs.read", "fs.write", "open", "notify", "dialog", "clipboard", "network", "backend"}
+PERMISSIONS = {"fs.read", "fs.write", "open", "notify", "dialog", "clipboard", "network", "backend", "account"}
 FIELDS = {"id", "name", "version", "requires", "description", "author", "homepage", "license", "icon",
           "permissions", "source", "maintainers", "download", "sha256", "translations"}
 REQUIRED = {"id", "name", "version", "source", "maintainers"}
 MAX_SIZE = 200 << 20
 UA = {"User-Agent": "desktop-ultra-catalog-ci"}
 TRANSLATIONS_SINCE = (0, 5, 0)
+ACCOUNT_SINCE = (0, 6, 0)
 
 
 def fetch(url, limit=MAX_SIZE):
@@ -131,6 +132,12 @@ def check_entry(p):
     perms = p.get("permissions", [])
     if not isinstance(perms, list) or set(perms) - PERMISSIONS:
         errs.append(f"permissions: known values are {sorted(PERMISSIONS)}")
+    elif "account" in perms:
+        req = p.get("requires")
+        if not req or not VERSION_RE.match(str(req)) or version_tuple(req) < ACCOUNT_SINCE:
+            errs.append("permissions: Desktop Ultra knows \"account\" from 0.6.0: set requires to 0.6.0 or later")
+        if "backend" not in perms:
+            errs.append('permissions: "account" is for an app with a program (backend)')
 
     src = p.get("source")
     if src is not None:
