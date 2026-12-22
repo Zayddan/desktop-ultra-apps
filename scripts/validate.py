@@ -9,6 +9,10 @@ revoked.json. index.json, which Desktop Ultra reads, is made from them.
     python3 scripts/validate.py --download --only ID ...
     python3 scripts/validate.py --build          # check the format, write index.json
 
+    # entries without download and sha256: the catalog packs them from their
+    # source, into OUT, to publish at URL/<id>-<version>.tar.gz
+    python3 scripts/validate.py --build --pack OUT --archives URL
+
     # a pull request: format, who may change what, and the archives of the
     # entries it adds or changes (both folders hold apps/ and revoked.json)
     python3 scripts/validate.py --root pr/ --base main/ --author LOGIN [--trusted]
@@ -16,9 +20,12 @@ revoked.json. index.json, which Desktop Ultra reads, is made from them.
 Checking an archive means: it matches its sha256, it is a safe .tar.gz, its
 manifest agrees with the entry, and its files are exactly those of the source
 repository at the given tag (as "desktop-ultra app pack" would pack them).
+An entry may leave download and sha256 out: the catalog then packs the
+archive itself from the source, so it can only be what the source holds.
 Standard library only.
 """
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -38,7 +45,7 @@ LANG_RE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
 PERMISSIONS = {"fs.read", "fs.write", "open", "notify", "dialog", "clipboard", "network", "backend"}
 FIELDS = {"id", "name", "version", "requires", "description", "author", "homepage", "license", "icon",
           "permissions", "source", "maintainers", "download", "sha256", "translations"}
-REQUIRED = {"id", "name", "version", "source", "maintainers", "download", "sha256"}
+REQUIRED = {"id", "name", "version", "source", "maintainers"}
 MAX_SIZE = 200 << 20
 UA = {"User-Agent": "desktop-ultra-catalog-ci"}
 TRANSLATIONS_SINCE = (0, 5, 0)
@@ -112,10 +119,13 @@ def check_entry(p):
     for k in ("homepage", "icon"):
         if k in p and not str(p[k]).startswith("https://"):
             errs.append(f"{k}: an https:// address")
-    if not str(p.get("download", "")).startswith("https://"):
-        errs.append("download: an https:// address to a .tar.gz")
-    if not SHA_RE.match(str(p.get("sha256", ""))):
-        errs.append("sha256: 64 lowercase hex characters")
+    if ("download" in p) != ("sha256" in p):
+        errs.append("download and sha256 go together; leave both out to have the catalog pack the archive")
+    elif "download" in p:
+        if not str(p["download"]).startswith("https://"):
+            errs.append("download: an https:// address to a .tar.gz")
+        if not SHA_RE.match(str(p["sha256"])):
+            errs.append("sha256: 64 lowercase hex characters")
     if "translations" in p:
         errs += check_translations(p["translations"], p.get("requires"))
     perms = p.get("permissions", [])
@@ -197,7 +207,8 @@ def archive_files(tf):
     return files, errs
 
 
-def source_files(src):
+def source_files(src, modes=None):
+    """The app's files at the tag; modes, when given, gets each file's mode."""
     owner, repo = REPO_RE.match(src["repo"]).groups()
     data = fetch(f"https://codeload.github.com/{owner}/{repo}/tar.gz/refs/tags/{src['tag']}")
     tf = read_tar(data, "the source")
@@ -214,6 +225,8 @@ def source_files(src):
             errs.append(f"the source has a link, which app pack refuses: {'/'.join(rel)}")
         elif m.isfile():
             files["/".join(rel)] = tf.extractfile(m).read()
+            if modes is not None:
+                modes["/".join(rel)] = m.mode
     if not files:
         where = f" under {src['path']}" if prefix else ""
         errs.append(f"no files in {src['repo']} at {src['tag']}{where}")
@@ -243,6 +256,16 @@ def check_archive(p):
     files, errs = archive_files(read_tar(data, "the download"))
     if errs:
         return errs
+    errs = check_manifest(p, files)
+    if errs:
+        return errs
+    src, src_errs = source_files(p["source"])
+    return src_errs + compare(files, src)
+
+
+def check_manifest(p, files):
+    """The app's manifest agrees with its entry."""
+    errs = []
     if "manifest.json" not in files:
         return ["no manifest.json at the top of the archive (or in its single folder)"]
     try:
@@ -257,10 +280,50 @@ def check_archive(p):
     declared = set(man.get("permissions", [])) | ({"backend"} if man.get("backend") else set())
     if declared != set(p.get("permissions", [])):
         errs.append(f"permissions: the manifest asks for {sorted(declared)}; list exactly those in the catalog")
-    if errs:
-        return errs
-    src, src_errs = source_files(p["source"])
-    return src_errs + compare(files, src)
+    return errs
+
+
+def pack(app_id, files, modes):
+    """The archive "desktop-ultra app pack" makes: <id>/ and the files, sorted,
+    with no dates or owners, so the same source always gives the same bytes."""
+    names = sorted(files)
+    dirs = sorted({"/".join(n.split("/")[:i]) for n in names for i in range(1, n.count("/") + 1)})
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.PAX_FORMAT) as tf:
+        for name in sorted(dirs + names):
+            info = tarfile.TarInfo(f"{app_id}/{name}" + ("/" if name in dirs else ""))
+            info.mtime, info.uid, info.gid, info.uname, info.gname = 0, 0, 0, "", ""
+            if name in dirs:
+                info.type, info.mode = tarfile.DIRTYPE, 0o755
+                tf.addfile(info)
+                continue
+            data = files[name]
+            executable = modes.get(name, 0) & 0o111 or data.startswith(b"#!")
+            info.size, info.mode = len(data), 0o755 if executable else 0o644
+            tf.addfile(info, io.BytesIO(data))
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0, filename="") as gz:
+        gz.write(raw.getvalue())
+    return out.getvalue()
+
+
+def check_source(p):
+    """For an entry the catalog packs: the source at the tag is an app that agrees with it."""
+    modes = {}
+    files, errs = source_files(p["source"], modes)
+    return files, modes, errs or check_manifest(p, files)
+
+
+def check_packed(p, before):
+    """An entry the catalog packs: its source, and the archive already
+    published for this version still being what the tag holds."""
+    files, modes, errs = check_source(p)
+    old = before.get(p["id"])
+    if not errs and old and old.get("version") == p["version"] and old.get("source") == p["source"]:
+        sha = hashlib.sha256(pack(p["id"], files, modes)).hexdigest()
+        if sha != old.get("sha256"):
+            errs.append(f"{p["source"]["tag"]} no longer holds what was published for {p["version"]}: was the tag moved?")
+    return errs
 
 
 def check_pr(base, head, author, trusted):
@@ -280,6 +343,9 @@ def check_pr(base, head, author, trusted):
                 errs.append(f"{i}: add your GitHub account ({author}) to its maintainers")
         elif me not in lower(old.get("maintainers") or []):
             errs.append(f"{i}: only its maintainers ({', '.join(old.get('maintainers') or [])}) may change or remove it")
+        elif new is not None and new.get("version") == old.get("version") and \
+                any(new.get(k) != old.get(k) for k in ("source", "download", "sha256")):
+            errs.append(f"{i}: version {old.get('version')} is published: give the new code a new version")
     if base["revoked"] != head["revoked"]:
         errs.append("revoked: only the catalog's maintainers change this list; open an issue to report an app")
     return errs
@@ -309,19 +375,55 @@ def load_catalog(root):
             errs.append(f"{where}: the file is named after the app's id: apps/{entry.get('id')}.json")
             continue
         apps[entry["id"]] = entry
-    revoked = []
-    path = os.path.join(root, "revoked.json")
-    if os.path.isfile(path) and not os.path.islink(path):
-        try:
-            with open(path, encoding="utf-8") as f:
-                revoked = json.load(f)
-        except ValueError as e:
-            errs.append(f"revoked.json: invalid JSON: {e}")
-    return {"apps": apps, "revoked": revoked}, errs
+    lists = {}
+    for name in ("revoked",):
+        lists[name] = []
+        path = os.path.join(root, name + ".json")
+        if os.path.isfile(path) and not os.path.islink(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    lists[name] = json.load(f)
+            except ValueError as e:
+                errs.append(f"{name}.json: invalid JSON: {e}")
+    return {"apps": apps, **lists}, errs
 
 
-def write_index(cat, path):
-    index = {"apps": [cat["apps"][i] for i in sorted(cat["apps"])], "revoked": cat["revoked"]}
+def published(path):
+    """What index.json already gives for each app: {id: entry}."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {e["id"]: e for e in json.load(f).get("apps", [])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def archive_for(p, before, out, url):
+    """download and sha256 for an entry the catalog packs: the archive it
+    already published for this version, or a new one written to out."""
+    old = before.get(p["id"])
+    if old and old.get("version") == p["version"] and old.get("source") == p["source"] and old.get("sha256"):
+        return old["download"], old["sha256"]
+    files, modes, errs = check_source(p)
+    if errs:
+        raise ValueError("; ".join(errs))
+    data = pack(p["id"], files, modes)
+    name = f"{p['id']}-{p['version']}.tar.gz"
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(data)
+    return f"{url.rstrip('/')}/{name}", hashlib.sha256(data).hexdigest()
+
+
+def write_index(cat, path, out=None, url=None):
+    before = published(path)
+    apps = []
+    for i in sorted(cat["apps"]):
+        p = dict(cat["apps"][i])
+        if "download" not in p:
+            if not out or not url:
+                raise ValueError(f"{i}: the catalog packs it: give --pack and --archives")
+            p["download"], p["sha256"] = archive_for(p, before, out, url)
+        apps.append(p)
+    index = {"apps": apps, "revoked": cat["revoked"]}
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(index, f, indent=2, ensure_ascii=False)
         f.write("\n")
@@ -333,6 +435,8 @@ def main():
     ap.add_argument("--download", action="store_true", help="check archives (all, or those given with --only)")
     ap.add_argument("--only", nargs="*", default=None, help="ids whose archives to check")
     ap.add_argument("--build", action="store_true", help="write index.json in --root")
+    ap.add_argument("--pack", help="with --build: folder for the archives the catalog packs")
+    ap.add_argument("--archives", help="with --build: the address those archives are published at")
     ap.add_argument("--base", help="the catalog before the pull request: check what it adds or changes")
     ap.add_argument("--author", default="", help="GitHub account that opened the pull request")
     ap.add_argument("--trusted", action="store_true", help="the author maintains the catalog")
@@ -345,6 +449,7 @@ def main():
         failed = True
 
     only = a.only
+    before = published(os.path.join(a.root, "index.json"))
     if a.base:
         base, _ = load_catalog(a.base)
         for e in check_pr(base, cat, a.author, a.trusted):
@@ -358,7 +463,7 @@ def main():
         errs = check_entry(p)
         if not errs and a.download and (only is None or i in only):
             try:
-                errs += check_archive(p)
+                errs += check_archive(p) if "download" in p else check_packed(p, before)
             except Exception as e:  # network errors, broken archives
                 errs.append(f"check failed: {e}")
         status = "FAIL" if errs else "ok"
@@ -368,7 +473,13 @@ def main():
         failed |= bool(errs)
     print(f"{len(cat['apps'])} app(s), {len(cat['revoked']) if isinstance(cat['revoked'], list) else 0} revoked")
     if a.build and not failed:
-        write_index(cat, os.path.join(a.root, "index.json"))
+        if a.pack:
+            os.makedirs(a.pack, exist_ok=True)
+        try:
+            write_index(cat, os.path.join(a.root, "index.json"), a.pack, a.archives)
+        except Exception as e:
+            print(f"FAIL {e}")
+            return 1
     return 1 if failed else 0
 
 

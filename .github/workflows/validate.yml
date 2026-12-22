@@ -56,7 +56,10 @@ jobs:
           python3 scripts/validate.py --root "$RUNNER_TEMP/pr" --base "$RUNNER_TEMP/base" --author "$AUTHOR" $trusted
 
   # index.json, which servers read, is made from apps/ and revoked.json after
-  # every merge; then every archive is checked again against its source.
+  # every merge. Entries without download and sha256 are
+  # packed here from their source and published in the "archives" release
+  # (an archive, once published, is never replaced). Then every archive is
+  # checked again against its source.
   catalog:
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
@@ -69,8 +72,17 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build index.json
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/validate.py --build
+          out="$RUNNER_TEMP/archives"
+          python3 scripts/validate.py --build --pack "$out" --archives "https://github.com/$GITHUB_REPOSITORY/releases/download/archives"
+          if ls "$out"/*.tar.gz >/dev/null 2>&1; then
+            gh release view archives >/dev/null 2>&1 ||
+              gh release create archives --latest=false --title "App archives" \
+                --notes "Archives the catalog packs from each app's source. index.json gives their SHA-256."
+            gh release upload archives "$out"/*.tar.gz
+          fi
           if ! git diff --quiet -- index.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
