@@ -1,38 +1,6 @@
 {
   "apps": [
     {
-      "id": "io.github.zayddan.cron",
-      "name": "Cron Jobs",
-      "version": "1.2.0",
-      "requires": "0.6.0",
-      "description": "See and edit your scheduled tasks (your crontab): when they run next, run one now, turn one off.",
-      "author": "Zayddan",
-      "homepage": "https://github.com/Zayddan/desktop-ultra-examples",
-      "license": "MIT",
-      "icon": "https://raw.githubusercontent.com/Zayddan/desktop-ultra-examples/cron-v1.2.0/apps/cron/icon.svg",
-      "permissions": [
-        "account",
-        "backend",
-        "dialog"
-      ],
-      "source": {
-        "repo": "https://github.com/Zayddan/desktop-ultra-examples",
-        "tag": "cron-v1.2.0",
-        "path": "apps/cron"
-      },
-      "maintainers": [
-        "Zayddan"
-      ],
-      "translations": {
-        "fr": {
-          "name": "Tâches planifiées",
-          "description": "Voyez et modifiez vos tâches planifiées (votre crontab) : leur prochaine exécution, en lancer une tout de suite, en désactiver une."
-        }
-      },
-      "download": "https://github.com/Zayddan/desktop-ultra-apps/releases/download/archives/io.github.zayddan.cron-1.2.0.tar.gz",
-      "sha256": "266ed24738ea9d0effcf2cb3d60970157ef02d9a9a9a2759fcf857437be4a276"
-    },
-    {
       "id": "io.github.zayddan.markdown",
       "name": "Markdown",
       "version": "1.2.0",
