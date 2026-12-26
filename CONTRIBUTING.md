@@ -101,7 +101,7 @@ archive). A published version never changes: new code needs a new version.
 - Ask only for the permissions the app needs, and say why in its README
   (especially `backend`, `network` and `account`).
 - `account` gives the app's program the user's whole account. Ask for it
-  only when the app is about that account (Cron Jobs edits the crontab).
+  only when the app is about that account (one that edits the crontab, say).
 - No hidden behavior: no tracking, mining, or sending the user's data anywhere
   without saying so clearly in the description.
 - No names or logos of other products in a way that suggests the app is
